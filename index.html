@@ -72,7 +72,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .data h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 4px; }
 .data-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
 .data-row + .data-row { border-top: 1px solid var(--line); }
-.data-name { width: 76px; flex: none; font-weight: 600; font-size: 14px; }
+.data-name { width: 100px; flex: none; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 5px; }
+.help-btn { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; display: inline-grid; place-items: center; }
+.help-btn:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tut-dots { display: flex; justify-content: center; gap: 6px; margin: 2px 0 10px; }
+.tut-dots button { width: 8px; height: 8px; border-radius: 50%; border: none; padding: 0; background: var(--line-2); cursor: pointer; }
+.tut-dots button.on { background: var(--accent); width: 22px; border-radius: 999px; }
+.tut-figure { margin: 0; background: var(--surface-2); border-radius: 12px; padding: 8px; display: flex; justify-content: center; }
+.tut-figure img { display: block; max-width: 100%; max-height: 52vh; width: auto; height: auto; border-radius: 8px; }
+.tut-cap { margin: 12px 2px 0; font-size: 15px; line-height: 1.55; }
+.tut-cap b { color: var(--accent); }
 .data-status { flex: 1; min-width: 0; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
 .data-status.ok { color: var(--ok); }
 .data-status.bad { color: var(--bad); }
@@ -282,7 +291,7 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
   .step { padding: 8px 9px; gap: 7px; }
   .step .num { width: 22px; height: 22px; font-size: 12px; }
   .step b { font-size: 14px; }
-  .data-name { width: 64px; font-size: 13px; }
+  .data-name { width: 88px; font-size: 13px; }
   .toolbar .btn { flex: 1 1 auto; }
 }
 @media (max-width: 520px) {
@@ -306,12 +315,12 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
     <h2>자료 불러오기</h2>
     <div class="data-row">
       <div class="data-name">시간표</div>
-      <div class="data-status" id="upload-status">2026-2학기 기본 자료</div>
+      <div class="data-status" id="upload-status">현재 26년도 2학기 자료로 설정됨</div>
       <label class="btn small">파일 올리기<input type="file" id="upload-xlsx" accept=".xlsx,.xls" hidden /></label>
     </div>
     <div class="data-row">
-      <div class="data-name">강의계획서</div>
-      <div class="data-status" id="syllabus-status">안 올림 (올리면 4단위 과목의 AP 시간까지 맞춰요)</div>
+      <div class="data-name">강의계획서<button class="help-btn" type="button" id="syllabus-help" aria-label="강의계획서 엑셀 받는 법">?</button></div>
+      <div class="data-status" id="syllabus-status">(업로드 대기중 : 단위수에 따른 공강 계산에 필요)</div>
       <label class="btn small">파일 올리기<input type="file" id="upload-syllabus" accept=".xls,.xlsx,.htm,.html" hidden /></label>
     </div>
   </section>
@@ -431,6 +440,23 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
         <div id="create-grid"></div>
         <div class="actions"><button class="btn primary" id="manual-add-btn" type="button">만들기</button></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 강의계획서 받는 법 -->
+<div class="modal" id="help-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-head"><h2 id="help-title">강의계획서 엑셀 받는 법</h2><button class="icon-btn" data-close type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-body">
+      <div class="tut-dots" id="tut-dots"></div>
+      <figure class="tut-figure"><img id="tut-img" alt="" /></figure>
+      <p class="tut-cap" id="tut-cap"></p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="tut-prev" type="button">이전</button>
+      <span class="small muted" id="tut-count"></span>
+      <button class="btn primary" id="tut-next" type="button">다음</button>
     </div>
   </div>
 </div>
@@ -2375,6 +2401,64 @@ function renderAll() {
   if (lastImport) renderImportResult();
 }
 
+/* 강의계획서 엑셀 받는 법 (물음표 버튼) */
+const SYLLABUS_TUTORIAL = [
+  { img: "tutorial/syllabus-1.png", alt: "인트라넷 학생 메뉴", text: "인트라넷 학생 메뉴에서 <b>강의계획서 / Course Description</b>을 눌러요" },
+  { img: "tutorial/syllabus-2.png", alt: "연도와 학기 고르는 화면", text: "연도와 학기를 고르고 <b>Submit</b>을 눌러요" },
+  { img: "tutorial/syllabus-3.png", alt: "강의계획서 목록 화면", text: "목록 왼쪽 아래 <b>엑셀추출</b>을 누르면 파일이 받아져요. 그 파일을 여기에 올리면 끝" },
+];
+let tutStep = 0;
+
+function renderTutorial() {
+  const s = SYLLABUS_TUTORIAL[tutStep];
+  const last = tutStep === SYLLABUS_TUTORIAL.length - 1;
+  el("#tut-img").src = s.img;
+  el("#tut-img").alt = s.alt;
+  el("#tut-cap").innerHTML = s.text;
+  el("#tut-count").textContent = `${tutStep + 1} / ${SYLLABUS_TUTORIAL.length}`;
+  el("#tut-prev").style.visibility = tutStep === 0 ? "hidden" : "visible";
+  el("#tut-next").textContent = last ? "파일 올리기" : "다음";
+  el("#tut-dots").innerHTML = SYLLABUS_TUTORIAL.map((_, i) => `<button type="button" data-tut="${i}" class="${i === tutStep ? "on" : ""}" aria-label="${i + 1}단계"></button>`).join("");
+}
+
+function initTutorial() {
+  SYLLABUS_TUTORIAL.forEach((s) => (new Image().src = s.img));
+  el("#syllabus-help").addEventListener("click", () => {
+    tutStep = 0;
+    renderTutorial();
+    openModal("#help-modal");
+  });
+  el("#tut-prev").addEventListener("click", () => {
+    tutStep = Math.max(0, tutStep - 1);
+    renderTutorial();
+  });
+  el("#tut-next").addEventListener("click", () => {
+    if (tutStep < SYLLABUS_TUTORIAL.length - 1) {
+      tutStep++;
+      renderTutorial();
+      return;
+    }
+    closeModal("#help-modal");
+    el("#upload-syllabus").click();
+  });
+  el("#tut-dots").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tut]");
+    if (!b) return;
+    tutStep = Number(b.dataset.tut);
+    renderTutorial();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (el("#help-modal").hidden) return;
+    if (e.key === "ArrowRight" && tutStep < SYLLABUS_TUTORIAL.length - 1) {
+      tutStep++;
+      renderTutorial();
+    } else if (e.key === "ArrowLeft" && tutStep > 0) {
+      tutStep--;
+      renderTutorial();
+    }
+  });
+}
+
 function initModals() {
   document.querySelectorAll(".modal").forEach((m) => {
     m.addEventListener("click", (e) => {
@@ -2395,6 +2479,7 @@ function main() {
   initSteps();
   initModals();
   initUpload();
+  initTutorial();
   initPasteImport();
   initCourseForm();
   initManualAdd();
