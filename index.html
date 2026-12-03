@@ -70,6 +70,9 @@ button { -webkit-tap-highlight-color: transparent; }
 /* 자료 불러오기 */
 .data { padding: 10px 14px; margin-bottom: 4px; }
 .data h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 4px; }
+.data-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.kmla-link { font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.kmla-link:hover { text-decoration: underline; }
 .data-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
 .data-row + .data-row { border-top: 1px solid var(--line); }
 .data-name { width: 100px; flex: none; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 5px; }
@@ -312,7 +315,7 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
   </header>
 
   <section class="card data" aria-label="자료 불러오기">
-    <h2>자료 불러오기</h2>
+    <h2 class="data-head">자료 불러오기<a class="kmla-link" id="kmla-link" href="../kmla-data/">KMLA 자료함에서 한 번에 올리기 ›</a></h2>
     <div class="data-row">
       <div class="data-name">시간표</div>
       <div class="data-status" id="upload-status">현재 26년도 2학기 자료로 설정됨</div>
@@ -366,6 +369,7 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
   <!-- 2단계: 과목 -->
   <section class="panel" id="step-2">
     <div class="toolbar">
+      <button class="btn primary" id="open-enroll" type="button" hidden>수강신청 현황으로 넣기</button>
       <button class="btn primary" id="open-paste" type="button">수강신청 결과 붙여넣기</button>
       <button class="btn" id="open-add" type="button">＋ 과목 추가</button>
     </div>
@@ -1118,6 +1122,7 @@ function renderProfileForm() {
 }
 
 function onProfileChange() {
+  pushProfileToShared();
   renderProfileForm();
   renderProfileWarning();
   renderSteps();
@@ -1418,8 +1423,11 @@ function initGridInteraction() {
 let lastImport = null; // {text, items, profile, addedUids}
 
 function importFromRegistrationText(text) {
+  return importRows(parseRegistrationText(text), { text });
+}
+
+function importRows(rows, src) {
   const profile = getProfile();
-  const rows = parseRegistrationText(text);
   const items = [];
   const addedUids = [];
 
@@ -1433,6 +1441,10 @@ function importFromRegistrationText(text) {
       return;
     }
     const base = { module: row.module, subject: row.subjectKor, teacher: row.teacher };
+    if (!row.teacher) {
+      items.push({ ...base, type: "notfound", teacherKnown: false });
+      return;
+    }
     if (row.grade && row.grade !== profile.grade) {
       items.push({ ...base, type: "grade", grade: row.grade });
       return;
@@ -1509,7 +1521,7 @@ function importFromRegistrationText(text) {
     items.push({ ...base, type: needsReview ? "review" : "ok", uid: rec.uid, cellTxt: cellText(cells) });
   });
 
-  lastImport = { text, items, profile: profileShort(profile), addedUids };
+  lastImport = { text: src.text || "", enroll: src.enroll || null, items, profile: profileShort(profile), addedUids };
   renderAll();
   renderImportResult();
   return items;
@@ -1537,7 +1549,7 @@ function renderImportResult() {
   const grade = by(["grade"]);
   const skipped = by(["skipped"]);
 
-  let html = `<div class="result-head"><b>붙여넣기 결과</b><span class="grow small muted">${esc(lastImport.profile)} 기준</span><button class="icon-btn" type="button" data-close-result aria-label="닫기">✕</button></div>`;
+  let html = `<div class="result-head"><b>${lastImport.enroll ? `수강신청 현황(${esc(lastImport.enroll)}) 결과` : "붙여넣기 결과"}</b><span class="grow small muted">${esc(lastImport.profile)} 기준</span><button class="icon-btn" type="button" data-close-result aria-label="닫기">✕</button></div>`;
 
   if (!items.length) {
     html += `<div class="r-group"><span class="r-icon bad">!</span><div class="r-body"><div class="r-title">읽은 줄이 없어요</div><div class="small muted">이력확인 표를 통째로 복사했는지 확인해 주세요</div></div></div>`;
@@ -1620,7 +1632,8 @@ function reimportLast() {
   }
   const uids = new Set(lastImport.addedUids);
   state.addedCourses = state.addedCourses.filter((c) => !uids.has(c.uid));
-  importFromRegistrationText(lastImport.text);
+  if (lastImport.enroll) importRows(enrollmentRows().rows, { enroll: lastImport.enroll });
+  else importFromRegistrationText(lastImport.text);
   goStep(2);
 }
 
@@ -1900,6 +1913,7 @@ function initUpload() {
         DATA = parsed;
         window.TIMETABLE_DATA = parsed;
         searchGroups = [];
+        writeShared(KMLA.timetable, { file: file.name, at: new Date().toISOString(), term: (file.name.match(/(20\d\d)\s*-\s*([12])/) || []).slice(1).join("-"), b64: toB64(ev.target.result) });
         setStatus("#upload-status", `${file.name} (선생님 ${parsed.courses.length}명)`, "ok");
         toast("새 시간표 자료로 바꿨어요. 넣어 둔 과목은 그대로예요");
       } catch (err) {
@@ -1923,7 +1937,9 @@ function initUpload() {
           return;
         }
         COURSE_CATALOG = records;
+        writeShared(KMLA.syllabus, { file: file.name, at: new Date().toISOString(), term: "", records });
         setStatus("#syllabus-status", `${file.name} (과목 ${records.length}개)`, "ok");
+        renderEnrollButton();
       } catch (err) {
         setStatus("#syllabus-status", `${file.name}: 읽지 못했어요 (${err.message})`, "bad");
       }
@@ -2363,7 +2379,7 @@ const STORAGE_KEY = "timetable_app_state_v1";
 
 function saveStateToStorage() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ profile: getProfile(), addedCourses: state.addedCourses }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ profile: getProfile(), profileAt: state.profileAt || null, addedCourses: state.addedCourses }));
   } catch (e) {
     /* 저장 불가 환경(시크릿 모드 등)이면 조용히 무시 */
   }
@@ -2375,6 +2391,7 @@ function loadStateFromStorage() {
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (Array.isArray(saved.addedCourses)) state.addedCourses = saved.addedCourses;
+    state.profileAt = saved.profileAt || null;
     const p = saved.profile;
     if (p) {
       const prof = state.profile;
@@ -2389,6 +2406,126 @@ function loadStateFromStorage() {
   } catch (e) {
     /* 저장된 값이 손상됐으면 그냥 기본값으로 시작 */
   }
+}
+
+/* ───── KMLA 자료함 연동 ─────
+   sunlitkoreakorea.github.io의 다른 KMLA 도구와 localStorage를 같이 쓴다.
+   kmla-profile/v1      : 학생 정보 (여기서 내 반을 바꾸면 거기에도 씀)
+   kmla-syllabus/v1     : 강의계획서 (parseSyllabusHTML 결과 그대로)
+   kmla-files/timetable : 학교 시간표 원본 파일(base64)
+   grad-credits/v1      : 수강신청 현황 (모듈, 과목명, 과목교사 t, 단위) → 시간표 자동으로 채우기 */
+const KMLA = { profile: "kmla-profile/v1", syllabus: "kmla-syllabus/v1", timetable: "kmla-files/timetable", grad: "grad-credits/v1" };
+const KMLA_URL = /github\.io$|^localhost$|^127\./.test(location.hostname) ? "../kmla-data/" : "https://sunlitkoreakorea.github.io/kmla-data/";
+function readShared(k) {
+  try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; }
+}
+function writeShared(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+}
+
+// 자료함의 학생 정보가 여기서 마지막으로 맞춘 뒤에 바뀌었으면 가져온다
+function syncProfileFromShared() {
+  const sp = readShared(KMLA.profile);
+  if (!sp || !sp.at) return;
+  const prof = state.profile;
+  if (!prof.name && sp.name) prof.name = sp.name;
+  if (state.profileAt && Date.parse(sp.at) <= Date.parse(state.profileAt)) return;
+  if ([1, 2, 3].includes(Number(sp.grade))) prof.grade = Number(sp.grade);
+  if (Number(sp.admin) >= 1 && Number(sp.admin) <= 10) prof.admin = Number(sp.admin);
+  if (/^[A-H]$/.test(sp.letter || "")) prof.letter = sp.letter;
+  if (sp.track === "domestic" || sp.track === "international") prof.track = sp.track;
+  if (Number(sp.trackClass)) prof.trackClass = Number(sp.trackClass);
+  clampTrackClass();
+  state.profileAt = sp.at;
+  saveStateToStorage();
+}
+
+// 여기서 내 반을 바꾸면 자료함 학생 정보에도 쓴다
+function pushProfileToShared() {
+  const sp = readShared(KMLA.profile) || {};
+  const p = state.profile;
+  const at = new Date().toISOString();
+  const out = { ...sp, grade: p.grade, at };
+  if (p.grade === 1) Object.assign(out, { admin: p.admin, letter: p.letter });
+  else Object.assign(out, { track: p.track, trackClass: p.trackClass });
+  if (p.name && !sp.name) out.name = p.name;
+  if (writeShared(KMLA.profile, out)) state.profileAt = at;
+}
+
+function loadSharedSyllabus() {
+  const d = readShared(KMLA.syllabus);
+  if (!d || !Array.isArray(d.records) || !d.records.length) return;
+  COURSE_CATALOG = d.records;
+  setStatus("#syllabus-status", `자료함: ${d.file || "강의계획서"} (과목 ${d.records.length}개)`, "ok");
+}
+
+function loadSharedTimetable() {
+  const d = readShared(KMLA.timetable);
+  if (!d || !d.b64) return;
+  try {
+    const bin = atob(d.b64);
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const parsed = parseWorkbookToData(XLSX.read(buf, { type: "array" }));
+    if (!parsed.courses.length) return;
+    DATA = parsed;
+    window.TIMETABLE_DATA = parsed;
+    setStatus("#upload-status", `자료함: ${d.file || "학교 시간표"} (선생님 ${parsed.courses.length}명)`, "ok");
+  } catch (e) {
+    /* 읽지 못하면 들어 있는 시간표 그대로 */
+  }
+}
+
+function toB64(arrayBuffer) {
+  const u = new Uint8Array(arrayBuffer);
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// 수강신청 현황의 가장 최근 학기(겨울학기 빼고) 과목 → 붙여넣기와 같은 줄 모양
+function enrollmentRows() {
+  const g = readShared(KMLA.grad);
+  const rows = g && Array.isArray(g.rows) ? g.rows.filter((r) => r.s === 1 || r.s === 2) : [];
+  if (!rows.length) return null;
+  const top = rows.reduce((a, r) => (r.y * 10 + r.s > a.y * 10 + a.s ? r : a));
+  const norm = (x) => String(x || "").normalize("NFKC").toLowerCase().replace(/[^0-9a-z가-힣]/g, "");
+  const list = rows
+    .filter((r) => r.y === top.y && r.s === top.s && r.b && r.grp && r.grp !== "CA")
+    .map((r) => {
+      const module = String(r.b).toUpperCase().replace(/\s/g, "");
+      let teacher = r.t || "";
+      if (!teacher && COURSE_CATALOG.length) {
+        const ms = module.split(",");
+        const hit = COURSE_CATALOG.find((c) => norm(c.subjectKor) === norm(r.n) && (c.module || "").split(",").some((m) => ms.includes(m.trim())));
+        if (hit) teacher = hit.teacher;
+      }
+      return { module, subjectKor: r.n, teacher, grade: Number(r.g) || null, credit: Number(r.c) || null };
+    });
+  return { term: `${top.y}-${top.s}`, rows: list };
+}
+
+function renderEnrollButton() {
+  const e = enrollmentRows();
+  const b = el("#open-enroll");
+  b.hidden = !e || !e.rows.length;
+  if (e) b.textContent = `수강신청 현황으로 넣기 (${e.term})`;
+}
+
+function importFromEnrollment() {
+  const e = enrollmentRows();
+  if (!e || !e.rows.length) return;
+  let undo = null;
+  const replaced = state.addedCourses.length;
+  if (replaced) {
+    undo = snapshotCourses();
+    state.addedCourses = [];
+    ui.selectedUid = null;
+  }
+  ui.pendingReimport = false;
+  importRows(e.rows, { enroll: e.term });
+  if (replaced) toast(`있던 과목 ${replaced}개를 지우고 새로 넣었어요`, undo);
+  if (ui.step !== 2) goStep(2);
 }
 
 function renderAll() {
@@ -2476,6 +2613,12 @@ function initModals() {
 
 function main() {
   loadStateFromStorage();
+  syncProfileFromShared();
+  loadSharedTimetable();
+  loadSharedSyllabus();
+  el("#kmla-link").href = KMLA_URL;
+  el("#open-enroll").addEventListener("click", importFromEnrollment);
+  renderEnrollButton();
   initSteps();
   initModals();
   initUpload();
