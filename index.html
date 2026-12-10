@@ -94,6 +94,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .btn:hover { background: var(--surface-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled, .btn:disabled:hover { opacity: 0.4; cursor: default; filter: none; }
 .btn.small { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 9px; }
 .btn.danger { color: var(--bad); }
 .btn.block { width: 100%; }
@@ -239,6 +240,19 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 116px; padding: 16px; border: 2px dashed var(--line-2); border-radius: 14px; background: var(--surface-2); cursor: pointer; text-align: center; }
+.drop b { font-size: 15px; }
+.drop:hover, .modal-card.over .drop { border-color: var(--accent); background: var(--accent-soft); }
+.hist-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 14px; border-radius: 11px; background: var(--surface-2); font-size: 13px; font-weight: 600; }
+.hist-file .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-card.over .hist-file { outline: 2px dashed var(--accent); }
+.term-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-top: 6px; }
+.term-pick button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
+.term-pick button b { font-size: 14px; }
+.term-pick button small { font-size: 12px; color: var(--ink-3); }
+.term-pick button:hover { background: var(--surface-2); }
+.term-pick button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.term-pick button.on small { color: var(--accent-ink); opacity: 0.85; }
 .chip { border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .chip:hover { background: var(--surface-2); }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -369,8 +383,7 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
   <!-- 2단계: 과목 -->
   <section class="panel" id="step-2">
     <div class="toolbar">
-      <button class="btn primary" id="open-enroll" type="button" hidden>수강신청 현황으로 넣기</button>
-      <button class="btn primary" id="open-paste" type="button">수강신청 결과 붙여넣기</button>
+      <button class="btn primary" id="open-history" type="button">수강신청 이력 올리기</button>
       <button class="btn" id="open-add" type="button">＋ 과목 추가</button>
     </div>
     <div id="mismatch-box"></div>
@@ -402,6 +415,34 @@ textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 12px; pa
 </div>
 
 <div id="sheet-backdrop"></div>
+
+<!-- 수강신청 이력 올리기 창 -->
+<div class="modal" id="history-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="modal-head"><h2 id="history-title">수강신청 이력 올리기</h2><button class="icon-btn" data-close type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-body">
+      <label class="drop" id="history-drop">
+        <input type="file" id="history-file" accept=".xls,.xlsx,.htm,.html" hidden />
+        <b>파일 올리기</b>
+        <span class="small muted">수강신청 현황 .xls</span>
+      </label>
+      <div id="history-loaded" hidden>
+        <div class="hist-file"><span class="grow" id="history-name"></span><button class="link-btn" id="history-other" type="button">다른 파일</button></div>
+        <div class="field-label">넣을 학기</div>
+        <div class="term-pick" id="history-terms"></div>
+      </div>
+      <div class="err" id="history-err" hidden></div>
+      <div style="margin-top:14px" id="history-replace-row">
+        <label class="switch-row"><span class="switch"><input type="checkbox" id="history-replace" checked /><span></span></span>있던 과목 지우고 새로 넣기</label>
+      </div>
+      <div class="small muted" style="margin-top:12px">파일이 없으면 <button class="link-btn" id="history-paste" type="button">붙여넣기로 넣기</button></div>
+    </div>
+    <div class="modal-foot">
+      <span class="small muted"><span id="history-profile"></span> 기준 <button class="link-btn" id="history-change-profile" type="button">바꾸기</button></span>
+      <button class="btn primary" id="history-import-btn" type="button" disabled>넣기</button>
+    </div>
+  </div>
+</div>
 
 <!-- 붙여넣기 창 -->
 <div class="modal" id="paste-modal" hidden>
@@ -1196,7 +1237,7 @@ function renderCourseList() {
   const box = el("#course-list");
   const n = state.addedCourses.length;
   if (!n) {
-    box.innerHTML = `<div class="empty">붙여넣기나 과목 추가로 시작하세요</div>`;
+    box.innerHTML = `<div class="empty">수강신청 이력을 올리거나 과목을 추가하세요</div>`;
     return;
   }
   box.innerHTML =
@@ -1521,7 +1562,7 @@ function importRows(rows, src) {
     items.push({ ...base, type: needsReview ? "review" : "ok", uid: rec.uid, cellTxt: cellText(cells) });
   });
 
-  lastImport = { text: src.text || "", enroll: src.enroll || null, items, profile: profileShort(profile), addedUids };
+  lastImport = { text: src.text || "", enroll: src.enroll || null, rows: src.rows || null, items, profile: profileShort(profile), addedUids };
   renderAll();
   renderImportResult();
   return items;
@@ -1549,7 +1590,7 @@ function renderImportResult() {
   const grade = by(["grade"]);
   const skipped = by(["skipped"]);
 
-  let html = `<div class="result-head"><b>${lastImport.enroll ? `수강신청 현황(${esc(lastImport.enroll)}) 결과` : "붙여넣기 결과"}</b><span class="grow small muted">${esc(lastImport.profile)} 기준</span><button class="icon-btn" type="button" data-close-result aria-label="닫기">✕</button></div>`;
+  let html = `<div class="result-head"><b>${lastImport.enroll ? `${esc(lastImport.enroll)} 수강신청 결과` : "붙여넣기 결과"}</b><span class="grow small muted">${esc(lastImport.profile)} 기준</span><button class="icon-btn" type="button" data-close-result aria-label="닫기">✕</button></div>`;
 
   if (!items.length) {
     html += `<div class="r-group"><span class="r-icon bad">!</span><div class="r-body"><div class="r-title">읽은 줄이 없어요</div><div class="small muted">이력확인 표를 통째로 복사했는지 확인해 주세요</div></div></div>`;
@@ -1632,7 +1673,7 @@ function reimportLast() {
   }
   const uids = new Set(lastImport.addedUids);
   state.addedCourses = state.addedCourses.filter((c) => !uids.has(c.uid));
-  if (lastImport.enroll) importRows(enrollmentRows().rows, { enroll: lastImport.enroll });
+  if (lastImport.rows) importRows(lastImport.rows, { enroll: lastImport.enroll, rows: lastImport.rows });
   else importFromRegistrationText(lastImport.text);
   goStep(2);
 }
@@ -1646,7 +1687,6 @@ function openPaste() {
 }
 
 function initPasteImport() {
-  el("#open-paste").addEventListener("click", openPaste);
   el("#paste-change-profile").addEventListener("click", () => {
     closeModal("#paste-modal");
     goStep(1);
@@ -1939,7 +1979,6 @@ function initUpload() {
         COURSE_CATALOG = records;
         writeShared(KMLA.syllabus, { file: file.name, at: new Date().toISOString(), term: "", records });
         setStatus("#syllabus-status", `${file.name} (과목 ${records.length}개)`, "ok");
-        renderEnrollButton();
       } catch (err) {
         setStatus("#syllabus-status", `${file.name}: 읽지 못했어요 (${err.message})`, "bad");
       }
@@ -2483,15 +2522,102 @@ function toB64(arrayBuffer) {
   return btoa(s);
 }
 
-// 수강신청 현황의 가장 최근 학기(겨울학기 빼고) 과목 → 붙여넣기와 같은 줄 모양
-function enrollmentRows() {
+/* ───── 수강신청 이력 파일 ─────
+   학교 시스템의 "수강신청 현황" .xls(사실 HTML 표, 진짜 엑셀이어도 됨)를 읽어
+   학기를 고르면 그 학기 과목을 붙여넣기와 같은 줄 모양으로 바꿔 importRows에 넣는다.
+   읽는 규칙은 졸업 학점 사이트(grad-credits)와 같고, 과목교사(t)를 더 읽는다. */
+let historyData = null; // {file, student, sid, rows:[{y,s,g,b,cat,n,c,grp,t}], shared}
+let historyTerm = null; // "2026-2"
+
+function historyGroupOf(cat, en) {
+  const c = String(cat || "").replace(/\s/g, "");
+  if (["국어", "수학", "영어", "사회", "과학", "체육", "예술"].includes(c)) return c;
+  if (/역사|도덕|윤리/.test(c)) return "사회";
+  if (/음악|미술/.test(c)) return "예술";
+  if (/정보|기술|가정|외국어|한문|교양/.test(c)) return "기타";
+  if (/겨울/.test(c)) return null;
+  if (/^CA$/i.test(String(en || "").trim()) || /운동|학술|봉사|예능|동아리|창체|자율/.test(c)) return "CA";
+  return "?";
+}
+
+function historyFromGrid(grid) {
+  const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const hi = grid.findIndex((r) => r.map(clean).includes("과목명") && r.map(clean).includes("단위"));
+  if (hi < 0) throw new Error("수강신청 현황 표를 찾지 못했어요");
+  const head = grid[hi].map(clean);
+  const col = (name) => head.indexOf(name);
+  const C = { y: col("수강년도"), s: col("수강학기"), g: col("신청학년"), b: col("모듈"), cat: col("교과구분"),
+              n: col("과목명"), en: col("과목명(en)"), c: col("단위"), t: col("과목교사"), name: col("학생명"), id: col("학번") };
+  for (const k of ["y", "s", "g", "cat", "n", "c"]) if (C[k] < 0) throw new Error("필요한 열이 없어요");
+  let student = "", sid = "";
+  const rows = [], seen = new Set();
+  for (const raw of grid.slice(hi + 1)) {
+    const r = raw.map(clean);
+    if (!r[C.n]) continue;
+    if (!student && C.name >= 0 && r[C.name]) { student = r[C.name]; sid = C.id >= 0 ? r[C.id] : ""; }
+    const row = { y: +r[C.y], s: +r[C.s], g: +r[C.g], b: C.b >= 0 ? r[C.b] : "", cat: r[C.cat], n: r[C.n],
+                  c: parseFloat(r[C.c]) || 0, grp: historyGroupOf(r[C.cat], C.en >= 0 ? r[C.en] : "") };
+    if (C.t >= 0 && r[C.t]) row.t = r[C.t];
+    const k = [row.y, row.s, row.b, row.n].join("|");
+    if (seen.has(k)) continue;
+    seen.add(k);
+    rows.push(row);
+  }
+  if (!rows.length) throw new Error("과목이 한 줄도 없어요");
+  return { student, sid, rows };
+}
+
+function decodeHistory(buf) {
+  const head = new TextDecoder("latin1").decode(buf.slice(0, 3000)).toLowerCase();
+  const enc = /charset\s*=\s*["']?(euc-kr|ks_c_5601|cp949|x-windows-949)/.test(head) ? "euc-kr" : "utf-8";
+  let text = new TextDecoder(enc).decode(buf);
+  if (enc === "utf-8" && (text.match(/�/g) || []).length > 5) text = new TextDecoder("euc-kr").decode(buf);
+  return text;
+}
+
+async function readHistoryFile(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const zip = buf[0] === 0x50 && buf[1] === 0x4b; // .xlsx
+  const ole = buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11; // 진짜 .xls
+  let grid;
+  if (zip || ole) {
+    const wb = XLSX.read(buf, { type: "array" });
+    grid = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+  } else {
+    const doc = new DOMParser().parseFromString(decodeHistory(buf), "text/html");
+    grid = [...doc.querySelectorAll("tr")].map((tr) => [...tr.children].map((td) => td.textContent));
+  }
+  return historyFromGrid(grid);
+}
+
+// 졸업 학점 사이트나 자료함에 올려 둔 수강신청 현황(grad-credits/v1)
+function sharedHistory() {
   const g = readShared(KMLA.grad);
-  const rows = g && Array.isArray(g.rows) ? g.rows.filter((r) => r.s === 1 || r.s === 2) : [];
-  if (!rows.length) return null;
-  const top = rows.reduce((a, r) => (r.y * 10 + r.s > a.y * 10 + a.s ? r : a));
+  if (!g || !Array.isArray(g.rows) || !g.rows.length) return null;
+  return { file: g.file || "수강신청 현황", student: g.student || "", sid: g.sid || "", rows: g.rows, shared: true };
+}
+
+const usableHistoryRow = (r) => r.b && r.grp && r.grp !== "CA";
+const termLabel = (key) => key.replace(/^(\d+)-(\d)$/, "$1년 $2학기");
+
+// 1, 2학기만(겨울학기 빼고), 최근 학기 먼저
+function historyTerms(d) {
+  const m = new Map();
+  d.rows.forEach((r) => {
+    if (r.s !== 1 && r.s !== 2) return;
+    const key = `${r.y}-${r.s}`;
+    if (!m.has(key)) m.set(key, { key, y: r.y, s: r.s, g: r.g, n: 0 });
+    if (usableHistoryRow(r)) m.get(key).n++;
+  });
+  return [...m.values()].sort((a, b) => b.y * 10 + b.s - (a.y * 10 + a.s));
+}
+
+// 고른 학기 과목 → 붙여넣기와 같은 줄 모양 (동아리 CA와 모듈 없는 줄은 뺌)
+function historyRowsFor(d, key) {
+  const [y, s] = key.split("-").map(Number);
   const norm = (x) => String(x || "").normalize("NFKC").toLowerCase().replace(/[^0-9a-z가-힣]/g, "");
-  const list = rows
-    .filter((r) => r.y === top.y && r.s === top.s && r.b && r.grp && r.grp !== "CA")
+  return d.rows
+    .filter((r) => r.y === y && r.s === s && usableHistoryRow(r))
     .map((r) => {
       const module = String(r.b).toUpperCase().replace(/\s/g, "");
       let teacher = r.t || "";
@@ -2502,30 +2628,111 @@ function enrollmentRows() {
       }
       return { module, subjectKor: r.n, teacher, grade: Number(r.g) || null, credit: Number(r.c) || null };
     });
-  return { term: `${top.y}-${top.s}`, rows: list };
 }
 
-function renderEnrollButton() {
-  const e = enrollmentRows();
-  const b = el("#open-enroll");
-  b.hidden = !e || !e.rows.length;
-  if (e) b.textContent = `수강신청 현황으로 넣기 (${e.term})`;
+function renderHistoryModal() {
+  const d = historyData;
+  el("#history-profile").textContent = profileShort();
+  el("#history-replace-row").hidden = !state.addedCourses.length;
+  el("#history-drop").hidden = !!d;
+  el("#history-loaded").hidden = !d;
+  const btn = el("#history-import-btn");
+  if (!d) {
+    btn.disabled = true;
+    return;
+  }
+  const terms = historyTerms(d);
+  if (!terms.some((t) => t.key === historyTerm)) historyTerm = terms.length ? terms[0].key : null;
+  el("#history-name").textContent = (d.shared ? "자료함: " : "") + d.file;
+  el("#history-terms").innerHTML = terms
+    .map((t) => `<button type="button" data-term="${t.key}" class="${t.key === historyTerm ? "on" : ""}"><b>${termLabel(t.key)}</b><small>${t.g}학년, 과목 ${t.n}개</small></button>`)
+    .join("");
+  el("#history-terms").querySelectorAll("[data-term]").forEach((b) =>
+    b.addEventListener("click", () => {
+      historyTerm = b.dataset.term;
+      renderHistoryModal();
+    })
+  );
+  btn.disabled = !historyTerm;
+  if (!terms.length) showHistoryError("1, 2학기 과목이 없어요");
 }
 
-function importFromEnrollment() {
-  const e = enrollmentRows();
-  if (!e || !e.rows.length) return;
+function showHistoryError(msg) {
+  const err = el("#history-err");
+  err.textContent = msg || "";
+  err.hidden = !msg;
+}
+
+function openHistory() {
+  if (!historyData) historyData = sharedHistory();
+  showHistoryError("");
+  renderHistoryModal();
+  openModal("#history-modal");
+}
+
+async function loadHistoryFile(file) {
+  if (!file) return;
+  showHistoryError("");
+  try {
+    const t = await readHistoryFile(file);
+    historyData = { file: file.name, student: t.student, sid: t.sid, rows: t.rows };
+    historyTerm = null;
+    // 졸업 학점, GPA 사이트와 같은 자리에 둔다 (그쪽이 읽는 모양 그대로 + 과목교사 t)
+    const prev = readShared(KMLA.grad) || {};
+    writeShared(KMLA.grad, { ...prev, file: file.name, loadedAt: new Date().toISOString(), student: t.student, sid: t.sid, rows: t.rows });
+    renderHistoryModal();
+  } catch (e) {
+    showHistoryError(`${file.name}: ${e.message || "읽지 못했어요"}`);
+  }
+}
+
+function importFromHistory() {
+  if (!historyData || !historyTerm) return;
+  const rows = historyRowsFor(historyData, historyTerm);
   let undo = null;
-  const replaced = state.addedCourses.length;
+  const replaced = state.addedCourses.length && el("#history-replace").checked ? state.addedCourses.length : 0;
   if (replaced) {
     undo = snapshotCourses();
     state.addedCourses = [];
     ui.selectedUid = null;
   }
   ui.pendingReimport = false;
-  importRows(e.rows, { enroll: e.term });
+  closeModal("#history-modal");
+  importRows(rows, { enroll: termLabel(historyTerm), rows });
   if (replaced) toast(`있던 과목 ${replaced}개를 지우고 새로 넣었어요`, undo);
   if (ui.step !== 2) goStep(2);
+}
+
+function initHistoryImport() {
+  el("#open-history").addEventListener("click", openHistory);
+  el("#history-file").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    loadHistoryFile(file);
+  });
+  el("#history-other").addEventListener("click", () => el("#history-file").click());
+  el("#history-import-btn").addEventListener("click", importFromHistory);
+  el("#history-change-profile").addEventListener("click", () => {
+    closeModal("#history-modal");
+    goStep(1);
+  });
+  el("#history-paste").addEventListener("click", () => {
+    closeModal("#history-modal");
+    openPaste();
+  });
+  const card = el("#history-modal .modal-card");
+  card.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    card.classList.add("over");
+  });
+  card.addEventListener("dragleave", (e) => {
+    if (!card.contains(e.relatedTarget)) card.classList.remove("over");
+  });
+  card.addEventListener("drop", (e) => {
+    e.preventDefault();
+    card.classList.remove("over");
+    loadHistoryFile(e.dataTransfer.files[0]);
+  });
 }
 
 function renderAll() {
@@ -2617,13 +2824,12 @@ function main() {
   loadSharedTimetable();
   loadSharedSyllabus();
   el("#kmla-link").href = KMLA_URL;
-  el("#open-enroll").addEventListener("click", importFromEnrollment);
-  renderEnrollButton();
   initSteps();
   initModals();
   initUpload();
   initTutorial();
   initPasteImport();
+  initHistoryImport();
   initCourseForm();
   initManualAdd();
   initGridInteraction();
